@@ -1,0 +1,744 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>نظام إدارة المصنع الشامل</title>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+    <header class="app-header no-print">
+        <h1 id="page-title">الرئيسية</h1>
+        <button id="btn-export" title="نسخ احتياطي وإعدادات" onclick="document.getElementById('backup-modal').classList.remove('hidden')"><i class="fas fa-cog"></i></button>
+    </header>
+
+    <main id="app-content">
+        
+        <!-- ================= SECTION: Dashboard ================= -->
+        <section id="sec-dashboard" class="page-section active no-print">
+            <div class="card summary-card gradient-primary">
+                <h3>رصيد الخزنة (نقدية)</h3>
+                <div class="amount" id="dash-treasury">0 ج.م</div>
+            </div>
+            
+            <div class="grid-2">
+                <div class="card summary-card">
+                    <h3>أرباح المبيعات</h3>
+                    <div class="amount text-accent" id="dash-profit">0 ج.م</div>
+                </div>
+                <div class="card summary-card">
+                    <h3>المصروفات العامة</h3>
+                    <div class="amount text-danger" id="dash-expenses">0 ج.م</div>
+                </div>
+            </div>
+
+            <div class="grid-3">
+                <div class="card summary-card">
+                    <h3>ديون العملاء</h3>
+                    <div class="amount text-accent" id="dash-customers-debt" style="font-size:16px;">0 ج.م</div>
+                </div>
+                <div class="card summary-card">
+                    <h3>ديون للموردين</h3>
+                    <div class="amount text-danger" id="dash-suppliers-debt" style="font-size:16px;">0 ج.م</div>
+                </div>
+                <div class="card summary-card">
+                    <h3>مستحقات صنايعية</h3>
+                    <div class="amount text-danger" id="dash-workers-debt" style="font-size:16px;">0 ج.م</div>
+                </div>
+            </div>
+            
+            <div class="card mt-10">
+                <h3>حالة المزامنة السحابية</h3>
+                <div class="text-center mb-10" id="sync-status">
+                    <i class="fas fa-cloud text-muted"></i> لا توجد حركات معلقة
+                </div>
+                <button class="btn btn-accent w-100" onclick="fetchCloudState()"><i class="fas fa-download"></i> جلب أحدث البيانات من السحابة</button>
+            </div>
+        </section>
+
+        <!-- ================= SECTION: Settings ================= -->
+        <section id="sec-settings" class="page-section hidden no-print">
+            
+            <div class="card mb-10">
+                <h3>تعريف صنف جديد للمخزن</h3>
+                <form onsubmit="handleAddInventoryItem(event)">
+                    <div class="form-group">
+                        <input type="text" id="set-item-name" required placeholder="اسم الصنف (مثال: حديد، سلك...)">
+                    </div>
+                    <div class="grid-2">
+                        <div class="form-group">
+                            <select id="set-item-type" required>
+                                <option value="raw">خامة أساسية</option>
+                                <option value="wip">نصف مصنع (نصف مشغل)</option>
+                                <option value="finished">منتج تام</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <select id="set-item-unit" required>
+                                <option value="كيلو">كيلو</option>
+                                <option value="لتر">لتر</option>
+                                <option value="طن">طن</option>
+                                <option value="وحدة">وحدة</option>
+                                <option value="بكرة">بكرة</option>
+                                <option value="لفة">لفة</option>
+                            </select>
+                        </div>
+                    </div>
+                    <button type="submit" class="btn btn-primary w-100">إضافة الصنف</button>
+                </form>
+            </div>
+
+            <div class="card mb-10">
+                <h3>تسجيل كيانات (أشخاص)</h3>
+                <div class="form-group">
+                    <select id="set-entity-type" onchange="toggleEntityForm()">
+                        <option value="customer">عميل جديد</option>
+                        <option value="supplier">مورد جديد</option>
+                        <option value="worker">صنايعي جديد</option>
+                    </select>
+                </div>
+                <form id="form-add-entity" onsubmit="handleAddEntity(event)">
+                    <div class="form-group">
+                        <input type="text" id="set-entity-name" required placeholder="اسم الشخص/الشركة">
+                    </div>
+                    <button type="submit" class="btn btn-accent w-100">تسجيل</button>
+                </form>
+            </div>
+            
+            <div class="card mb-10">
+                <h3>ربط جوجل شيت (Google Sheets API)</h3>
+                <form onsubmit="handleSaveApi(event)">
+                    <div class="form-group">
+                        <input type="url" id="set-api-url" placeholder="رابط Web App الخاص بالسكريبت">
+                    </div>
+                    <button type="submit" class="btn btn-primary w-100">حفظ الرابط</button>
+                </form>
+            </div>
+        </section>
+
+        <!-- ================= SECTION: Purchase ================= -->
+        <section id="sec-purchase" class="page-section hidden no-print">
+            <div class="card">
+                <h3>فاتورة شراء (للمخزن)</h3>
+                <form onsubmit="handlePurchase(event)">
+                    <div class="form-group">
+                        <label>المورد</label>
+                        <select id="pur-supplier" required></select>
+                    </div>
+                    
+                    <h4 class="mt-10">الأصناف المشتراة</h4>
+                    <div id="pur-items-container">
+                        <div class="pur-item-row grid-3 mb-10" style="gap:5px;">
+                            <select class="pur-mat-select" required></select>
+                            <input type="number" class="pur-mat-qty" required min="0.001" step="any" placeholder="الكمية">
+                            <input type="number" class="pur-mat-cost" required min="0" step="any" placeholder="التكلفة">
+                        </div>
+                    </div>
+                    <button type="button" class="btn btn-accent w-100 mb-10" style="padding:5px;" onclick="addPurchaseRow()">+ صنف آخر</button>
+
+                    <div class="form-group text-center mb-10" style="font-size: 18px; font-weight: bold; background: rgba(15, 23, 42, 0.5); padding: 10px; border-radius: 8px; border: 1px solid var(--border-color);">
+                        إجمالي الفاتورة: <span id="pur-total-display" class="text-accent">0</span> ج.م
+                    </div>
+
+                    <div class="grid-2 mt-10">
+                        <div class="form-group">
+                            <label>المدفوع من خزنة</label>
+                            <select id="pur-treasury" required></select>
+                        </div>
+                        <div class="form-group">
+                            <label>المبلغ المدفوع</label>
+                            <input type="number" id="pur-paid" min="0" step="any" placeholder="المبلغ المدفوع">
+                        </div>
+                    </div>
+                    <button type="submit" class="btn btn-primary w-100 mt-10">اعتماد الشراء</button>
+                </form>
+            </div>
+        </section>
+
+        <!-- ================= SECTION: Manufacturing ================= -->
+        <section id="sec-manufacturing" class="page-section hidden no-print">
+            <div class="card">
+                <h3>أمر تشغيل (تصنيع)</h3>
+
+                <!-- Calculator Section -->
+                <div class="card mb-10" style="background: rgba(15, 23, 42, 0.5); border: 1px dashed var(--accent-color);">
+                    <h4 class="text-accent"><i class="fas fa-calculator"></i> حاسبة التصنيع الآلية</h4>
+                    <p style="font-size: 12px; margin-bottom: 10px; color: var(--text-muted);">أدخل الكمية المنتجة بالكيلو ليتم حساب الخامات والأجور وتكلفة الكهرباء تلقائياً بناءً على نسب التشغيل.</p>
+                    <div class="grid-2">
+                        <div class="form-group">
+                            <label>نوع المنتج</label>
+                            <select id="auto-mfg-type" onchange="calculateAutoMfg()">
+                                <option value="finished">منتج تام</option>
+                                <option value="wip">منتج نصف مشغل</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>الكمية المنتجة (بالكيلو)</label>
+                            <input type="number" id="auto-mfg-qty" min="0.001" step="any" placeholder="مثال: 1000" oninput="calculateAutoMfg()">
+                        </div>
+                    </div>
+                    <div id="auto-mfg-results" class="mt-10 hidden" style="background: rgba(0,0,0,0.2); border-radius: 8px; padding: 10px;">
+                        <!-- Results will appear here -->
+                    </div>
+                    <button type="button" class="btn btn-accent w-100 mt-10" onclick="applyAutoMfgToForm()">نقل الحسبة إلى أمر التشغيل بالأسفل <i class="fas fa-arrow-down"></i></button>
+                </div>
+
+                <form onsubmit="handleManufacturing(event)">
+                    
+                    <h4>1. الإنتاج</h4>
+                    <div class="grid-2">
+                        <div class="form-group">
+                            <select id="mfg-product-select" required></select>
+                        </div>
+                        <div class="form-group">
+                            <input type="number" id="mfg-product-qty" required min="0.001" step="any" placeholder="الكمية المنتجة">
+                        </div>
+                    </div>
+
+                    <h4 class="mt-10">2. الخامات المسحوبة</h4>
+                    <div id="mfg-materials-container">
+                        <div class="grid-2 mfg-material-row mb-10">
+                            <div class="form-group">
+                                <select class="mfg-mat-select" required></select>
+                            </div>
+                            <div class="form-group">
+                                <input type="number" class="mfg-mat-qty" required min="0.001" step="any" placeholder="الكمية المسحوبة">
+                            </div>
+                        </div>
+                    </div>
+                    <button type="button" class="btn btn-accent w-100 mb-10" style="padding:5px;" onclick="addMaterialRow()">+ إضافة خامة أخرى</button>
+
+                    <h4 class="mt-10">3. أجور التصنيع (الصنايعية)</h4>
+                    <div id="mfg-workers-container">
+                        <div class="mfg-worker-row grid-3 mb-10" style="gap:5px;">
+                            <select class="mfg-worker-select" required></select>
+                            <input type="number" class="mfg-worker-qty" required min="0.001" step="any" placeholder="الكمية (كجم)">
+                            <input type="number" class="mfg-worker-price" required min="0" step="any" placeholder="سعر الكيلو">
+                        </div>
+                    </div>
+                    <button type="button" class="btn btn-accent w-100 mb-10" style="padding:5px;" onclick="addWorkerRow()">+ إضافة صنايعي آخر</button>
+
+                    <h4 class="mt-10">4. تكاليف أخرى (محملة على التكلفة)</h4>
+                    <div class="form-group">
+                        <label>تكلفة الكهرباء أو مصاريف أخرى للتشغيلة</label>
+                        <input type="number" id="mfg-electricity" min="0" step="any" placeholder="قيمة الكهرباء">
+                    </div>
+
+                    <button type="submit" class="btn btn-primary w-100 mt-10">اعتماد التصنيع</button>
+                </form>
+            </div>
+        </section>
+
+        <!-- ================= SECTION: Sale ================= -->
+        <section id="sec-sale" class="page-section hidden no-print">
+            <div class="card">
+                <h3>فاتورة بيع (صرف من المخزن)</h3>
+                <form onsubmit="handleSale(event)">
+                    <div class="form-group">
+                        <label>العميل</label>
+                        <select id="sal-customer" required></select>
+                    </div>
+
+                    <h4 class="mt-10">الأصناف المباعة</h4>
+                    <div id="sal-items-container">
+                        <div class="sal-item-row grid-3 mb-10" style="gap:5px;">
+                            <select class="sal-mat-select" required></select>
+                            <input type="number" class="sal-mat-qty" required min="0.001" step="any" placeholder="الكمية">
+                            <input type="number" class="sal-mat-price" required min="0" step="any" placeholder="السعر">
+                        </div>
+                    </div>
+                    <button type="button" class="btn btn-accent w-100 mb-10" style="padding:5px;" onclick="addSaleRow()">+ صنف آخر</button>
+
+                    <div class="form-group text-center mb-10" style="font-size: 18px; font-weight: bold; background: rgba(15, 23, 42, 0.5); padding: 10px; border-radius: 8px; border: 1px solid var(--border-color);">
+                        إجمالي الفاتورة: <span id="sal-total-display" class="text-accent">0</span> ج.م
+                    </div>
+
+                    <div class="grid-2 mt-10">
+                        <div class="form-group">
+                            <label>المُحصل لخزنة</label>
+                            <select id="sal-treasury" required></select>
+                        </div>
+                        <div class="form-group">
+                            <label>المبلغ المُحصل</label>
+                            <input type="number" id="sal-paid" min="0" step="any" placeholder="المبلغ المحصل">
+                        </div>
+                    </div>
+                    <button type="submit" class="btn btn-accent w-100 mt-10">اعتماد البيع</button>
+                </form>
+            </div>
+        </section>
+
+        <!-- ================= SECTION: Accounts & Payments ================= -->
+        <section id="sec-accounts" class="page-section hidden no-print">
+            <div class="tabs">
+                <div class="tab active" onclick="switchAccountTab('customers')">العملاء</div>
+                <div class="tab" onclick="switchAccountTab('suppliers')">الموردين</div>
+                <div class="tab" onclick="switchAccountTab('workers')">الصنايعية</div>
+                <div class="tab" onclick="switchAccountTab('expenses')">مصروفات</div>
+                <div class="tab" onclick="switchAccountTab('treasuries')">الخزن والتحويلات</div>
+            </div>
+
+            <!-- Content for each tab generated in app.js for Accounts (simplified here) -->
+            <div class="card tab-content" id="tab-customers">
+                <form onsubmit="handleCustomerPayment(event)" class="mb-10 row-flex">
+                    <select id="pay-cust-name" required style="width: 30%; margin-right:5px;"></select>
+                    <select id="pay-cust-treasury" required style="width: 25%; margin-right:5px;"></select>
+                    <input type="number" id="pay-cust-amount" required min="1" step="any" placeholder="مبلغ محصل" style="width: 25%; margin-right:5px;">
+                    <button type="submit" class="btn btn-primary" style="width: 15%; margin-right:5px;">تحصيل</button>
+                </form>
+                <input type="text" id="cust-search" placeholder="بحث..." oninput="renderAccounts()" class="mb-10">
+                <div id="customers-list" class="list-container"></div>
+            </div>
+
+            <div class="card tab-content hidden" id="tab-suppliers">
+                <form onsubmit="handleSupplierPayment(event)" class="mb-10 row-flex">
+                    <select id="pay-supp-name" required style="width: 30%; margin-right:5px;"></select>
+                    <select id="pay-supp-treasury" required style="width: 25%; margin-right:5px;"></select>
+                    <input type="number" id="pay-supp-amount" required min="1" step="any" placeholder="مبلغ مسدد" style="width: 25%; margin-right:5px;">
+                    <button type="submit" class="btn btn-primary" style="width: 15%; margin-right:5px;">سداد</button>
+                </form>
+                <input type="text" id="supp-search" placeholder="بحث..." oninput="renderAccounts()" class="mb-10">
+                <div id="suppliers-list" class="list-container"></div>
+            </div>
+
+            <div class="card tab-content hidden" id="tab-workers">
+                <form onsubmit="handleWorkerPayment(event)" class="mb-10 row-flex">
+                    <select id="pay-worker-name" required style="width: 30%; margin-right:5px;"></select>
+                    <select id="pay-worker-treasury" required style="width: 25%; margin-right:5px;"></select>
+                    <input type="number" id="pay-worker-amount" required min="1" step="any" placeholder="مبلغ منصرف" style="width: 25%; margin-right:5px;">
+                    <button type="submit" class="btn btn-danger" style="width: 15%; margin-right:5px;">صرف</button>
+                </form>
+                <input type="text" id="worker-search" placeholder="بحث..." oninput="renderAccounts()" class="mb-10">
+                <div id="workers-list" class="list-container"></div>
+            </div>
+
+            <div class="card tab-content hidden" id="tab-expenses">
+                <form onsubmit="handleExpense(event)" class="mb-10 row-flex">
+                    <input type="text" id="exp-desc" required placeholder="بيان المصروف" style="width: 30%; margin-right:5px;">
+                    <select id="exp-treasury" required style="width: 25%; margin-right:5px;"></select>
+                    <input type="number" id="exp-amount" required min="1" step="any" placeholder="المبلغ" style="width: 25%; margin-right:5px;">
+                    <button type="submit" class="btn btn-danger" style="width: 15%; margin-right:5px;">تسجيل</button>
+                </form>
+                <div id="expenses-list" class="list-container"></div>
+            </div>
+
+            <div class="card tab-content hidden" id="tab-treasuries">
+                <div id="treasuries-balances" class="grid-3 mb-10 text-center" style="gap: 10px;">
+                    <!-- populated dynamically -->
+                </div>
+                <h4 class="mt-10">تحويل بين الخزن</h4>
+                <form onsubmit="handleTransfer(event)" class="mb-10 row-flex">
+                    <select id="transfer-from" required style="width: 25%; margin-right:5px;">
+                        <option value="" disabled selected>من خزنة...</option>
+                    </select>
+                    <select id="transfer-to" required style="width: 25%; margin-right:5px;">
+                        <option value="" disabled selected>إلى خزنة...</option>
+                    </select>
+                    <input type="number" id="transfer-amount" required min="1" step="any" placeholder="المبلغ" style="width: 25%; margin-right:5px;">
+                    <button type="submit" class="btn btn-accent" style="width: 20%; margin-right:5px;">تحويل</button>
+                </form>
+                <div id="expenses-list" class="list-container"></div>
+            </div>
+        </section>
+
+        <!-- ================= SECTION: Inventory ================= -->
+        <section id="sec-inventory" class="page-section hidden no-print">
+            <div class="tabs">
+                <div class="tab active" onclick="switchInvTab('raw')">خامات</div>
+                <div class="tab" onclick="switchInvTab('wip')">نصف مشغل</div>
+                <div class="tab" onclick="switchInvTab('finished')">منتج تام</div>
+            </div>
+            
+            <div class="card tab-content" id="inv-tab-raw">
+                <input type="text" id="inv-raw-search" placeholder="بحث..." oninput="renderInventory()" class="mb-10">
+                <div id="inv-raw-list" class="list-container"></div>
+            </div>
+            <div class="card tab-content hidden" id="inv-tab-wip">
+                <input type="text" id="inv-wip-search" placeholder="بحث..." oninput="renderInventory()" class="mb-10">
+                <div id="inv-wip-list" class="list-container"></div>
+            </div>
+            <div class="card tab-content hidden" id="inv-tab-finished">
+                <input type="text" id="inv-fin-search" placeholder="بحث..." oninput="renderInventory()" class="mb-10">
+                <div id="inv-finished-list" class="list-container"></div>
+            </div>
+        </section>
+
+        <!-- ================= SECTION: Reports (Ledgers & Statements) ================= -->
+        <section id="sec-reports" class="page-section hidden printable">
+            
+            <!-- Dynamic Print Header -->
+            <div id="print-header" class="print-only" style="display: none; border-bottom: 2px solid #ccc; padding-bottom: 10px; margin-bottom: 20px;">
+                <div style="display: flex; justify-content: space-between; align-items: flex-start;">
+                    <div style="text-align: right;">
+                        <h2 id="ph-title" style="margin: 0; font-size: 24px; color: #000;">عنوان التقرير</h2>
+                        <h3 id="ph-entity" style="margin: 5px 0 0 0; font-size: 18px; color: #333;"></h3>
+                    </div>
+                    <div style="text-align: left;">
+                        <h2 style="margin: 0; font-size: 24px; color: #000;">الاندلس للدبوس والشمبر</h2>
+                    </div>
+                </div>
+                <div style="display: flex; justify-content: space-between; margin-top: 15px; font-size: 14px; color: #555;">
+                    <div id="ph-period">الفترة: ---</div>
+                    <div id="ph-print-date">تاريخ الطباعة: ---</div>
+                </div>
+            </div>
+            
+            <div class="no-print mb-10 row-flex" style="justify-content: flex-start; gap: 10px;">
+                <button class="btn btn-primary" onclick="window.print()"><i class="fas fa-print"></i> طباعة التقرير</button>
+            </div>
+
+            <div class="tabs no-print">
+                <div class="tab active" onclick="switchRepTab('statement')">كشف حساب</div>
+                <div class="tab" onclick="switchRepTab('treasury')">الخزنة</div>
+                <div class="tab" onclick="switchRepTab('sales')">المبيعات</div>
+                <div class="tab" onclick="switchRepTab('purchases')">المشتريات</div>
+                <div class="tab" onclick="switchRepTab('expenses')">المصروفات</div>
+                <div class="tab" onclick="switchRepTab('pl')">أرباح وخسائر</div>
+            </div>
+
+            <!-- Statement of Account Tab -->
+            <div class="card tab-content printable-card" id="rep-tab-statement">
+                <h3 class="print-only">كشف حساب مفصل</h3>
+                
+                <div class="card mb-10 no-print" style="background: rgba(15, 23, 42, 0.5);">
+                    <div class="grid-3">
+                        <div class="form-group">
+                            <label>من تاريخ</label>
+                            <input type="date" id="stmt-date-from" onchange="generateStatement()">
+                        </div>
+                        <div class="form-group">
+                            <label>إلى تاريخ</label>
+                            <input type="date" id="stmt-date-to" onchange="generateStatement()">
+                        </div>
+                        <div class="form-group">
+                            <label>بحث بالبيان</label>
+                            <input type="text" id="stmt-search" placeholder="اكتب للبحث..." oninput="generateStatement()">
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="grid-2 mb-10 no-print">
+                    <select id="rep-entity-type" onchange="updateRepEntitySelect()">
+                        <option value="customer">عميل</option>
+                        <option value="supplier">مورد</option>
+                        <option value="worker">صنايعي</option>
+                    </select>
+                    <select id="rep-entity-name"></select>
+                </div>
+                <button class="btn btn-accent w-100 mb-10 no-print" onclick="generateStatement()">عرض كشف الحساب</button>
+                
+                <div id="statement-header" class="mb-10 text-center" style="font-weight:bold; font-size: 18px;"></div>
+                <div class="table-responsive">
+                    <table class="report-table" id="statement-table">
+                        <thead>
+                            <tr>
+                                <th>التاريخ</th>
+                                <th>البيان</th>
+                                <th>الكمية</th>
+                                <th>السعر</th>
+                                <th>مدين</th>
+                                <th>دائن</th>
+                                <th>الرصيد التراكمي</th>
+                            </tr>
+                        </thead>
+                        <tbody></tbody>
+                        <tfoot>
+                            <tr style="background: rgba(15, 23, 42, 0.9); font-weight: bold;">
+                                <td colspan="4">الإجماليات للفترة المحددة</td>
+                                <td id="tot-stmt-debit" class="text-danger">0.00</td>
+                                <td id="tot-stmt-credit" class="text-accent">0.00</td>
+                                <td id="tot-stmt-balance">0.00</td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Treasury Tab -->
+            <div class="card tab-content hidden printable-card" id="rep-tab-treasury">
+                <div class="row-flex mb-10" style="justify-content: space-between;">
+                    <h3 class="no-print">سجل حركة الخزنة</h3>
+                    <h3 class="print-only">سجل حركة الخزنة</h3>
+                    <div class="text-accent no-print" style="font-size: 18px; font-weight: bold;">
+                        رصيد الخزنة الحالي: <span id="rep-treasury-balance">0.00</span> ج.م
+                    </div>
+                </div>
+
+                <div class="card mb-10 no-print" style="background: rgba(15, 23, 42, 0.5);">
+                    <div class="grid-4">
+                        <div class="form-group">
+                            <label>الخزنة</label>
+                            <select id="trs-treasury-filter" onchange="generateTreasuryReport()">
+                                <option value="all">كل الخزن</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>من تاريخ</label>
+                            <input type="date" id="trs-date-from" onchange="generateTreasuryReport()">
+                        </div>
+                        <div class="form-group">
+                            <label>إلى تاريخ</label>
+                            <input type="date" id="trs-date-to" onchange="generateTreasuryReport()">
+                        </div>
+                        <div class="form-group">
+                            <label>بحث بالبيان</label>
+                            <input type="text" id="trs-search" placeholder="اكتب للبحث..." oninput="generateTreasuryReport()">
+                        </div>
+                    </div>
+                </div>
+
+                <button class="btn btn-accent w-100 mb-10 no-print" onclick="generateTreasuryReport()">تحديث وعرض الخزنة</button>
+                <div class="table-responsive">
+                    <table class="report-table" id="treasury-table">
+                        <thead>
+                            <tr>
+                                <th>التاريخ</th>
+                                <th>البيان</th>
+                                <th>وارد (+)</th>
+                                <th>منصرف (-)</th>
+                                <th>رصيد الخزنة التراكمي</th>
+                            </tr>
+                        </thead>
+                        <tbody></tbody>
+                        <tfoot>
+                            <tr style="background: rgba(15, 23, 42, 0.9); font-weight: bold;">
+                                <td colspan="2">الإجماليات للفترة المحددة</td>
+                                <td id="tot-trs-in" class="text-accent">0.00</td>
+                                <td id="tot-trs-out" class="text-danger">0.00</td>
+                                <td>-</td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Sales Tab -->
+            <div class="card tab-content hidden printable-card" id="rep-tab-sales">
+                <h3 class="print-only">سجل المبيعات</h3>
+                <h3 class="no-print">سجل المبيعات</h3>
+                
+                <div class="card mb-10 no-print" style="background: rgba(15, 23, 42, 0.5);">
+                    <div class="grid-3">
+                        <div class="form-group">
+                            <label>من تاريخ</label>
+                            <input type="date" id="sal-date-from" onchange="generateSalesReport()">
+                        </div>
+                        <div class="form-group">
+                            <label>إلى تاريخ</label>
+                            <input type="date" id="sal-date-to" onchange="generateSalesReport()">
+                        </div>
+                        <div class="form-group">
+                            <label>بحث بالعميل أو الصنف</label>
+                            <input type="text" id="sal-search" placeholder="اكتب للبحث..." oninput="generateSalesReport()">
+                        </div>
+                    </div>
+                </div>
+
+                <button class="btn btn-accent w-100 mb-10 no-print" onclick="generateSalesReport()">تحديث السجل</button>
+                <div class="table-responsive">
+                    <table class="report-table" id="sales-table">
+                        <thead>
+                            <tr>
+                                <th>التاريخ</th>
+                                <th>العميل</th>
+                                <th>الأصناف (الكمية والسعر)</th>
+                                <th>الإجمالي</th>
+                                <th>المدفوع</th>
+                                <th>الآجل</th>
+                            </tr>
+                        </thead>
+                        <tbody></tbody>
+                        <tfoot>
+                            <tr style="background: rgba(15, 23, 42, 0.9); font-weight: bold;">
+                                <td colspan="3">الإجماليات للفترة المحددة</td>
+                                <td id="tot-sal-total">0.00</td>
+                                <td id="tot-sal-paid" class="text-accent">0.00</td>
+                                <td id="tot-sal-rem" class="text-danger">0.00</td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Purchases Tab -->
+            <div class="card tab-content hidden printable-card" id="rep-tab-purchases">
+                <h3 class="print-only">سجل المشتريات</h3>
+                <h3 class="no-print">سجل المشتريات</h3>
+                
+                <div class="card mb-10 no-print" style="background: rgba(15, 23, 42, 0.5);">
+                    <div class="grid-3">
+                        <div class="form-group">
+                            <label>من تاريخ</label>
+                            <input type="date" id="pur-date-from" onchange="generatePurchasesReport()">
+                        </div>
+                        <div class="form-group">
+                            <label>إلى تاريخ</label>
+                            <input type="date" id="pur-date-to" onchange="generatePurchasesReport()">
+                        </div>
+                        <div class="form-group">
+                            <label>بحث بالمورد أو الصنف</label>
+                            <input type="text" id="pur-search" placeholder="اكتب للبحث..." oninput="generatePurchasesReport()">
+                        </div>
+                    </div>
+                </div>
+
+                <button class="btn btn-accent w-100 mb-10 no-print" onclick="generatePurchasesReport()">تحديث السجل</button>
+                <div class="table-responsive">
+                    <table class="report-table" id="purchases-table">
+                        <thead>
+                            <tr>
+                                <th>التاريخ</th>
+                                <th>المورد</th>
+                                <th>الأصناف (الكمية والسعر)</th>
+                                <th>الإجمالي</th>
+                                <th>المدفوع</th>
+                                <th>الآجل</th>
+                            </tr>
+                        </thead>
+                        <tbody></tbody>
+                        <tfoot>
+                            <tr style="background: rgba(15, 23, 42, 0.9); font-weight: bold;">
+                                <td colspan="3">الإجماليات للفترة المحددة</td>
+                                <td id="tot-pur-total">0.00</td>
+                                <td id="tot-pur-paid" class="text-danger">0.00</td>
+                                <td id="tot-pur-rem" class="text-accent">0.00</td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Expenses Tab -->
+            <div class="card tab-content hidden printable-card" id="rep-tab-expenses">
+                <h3 class="print-only">سجل المصروفات العامة</h3>
+                <h3 class="no-print">سجل المصروفات العامة</h3>
+                
+                <div class="card mb-10 no-print" style="background: rgba(15, 23, 42, 0.5);">
+                    <div class="grid-3">
+                        <div class="form-group">
+                            <label>من تاريخ</label>
+                            <input type="date" id="exp-date-from" onchange="generateExpensesReport()">
+                        </div>
+                        <div class="form-group">
+                            <label>إلى تاريخ</label>
+                            <input type="date" id="exp-date-to" onchange="generateExpensesReport()">
+                        </div>
+                        <div class="form-group">
+                            <label>بحث بالبيان</label>
+                            <input type="text" id="exp-search" placeholder="اكتب للبحث..." oninput="generateExpensesReport()">
+                        </div>
+                    </div>
+                </div>
+
+                <button class="btn btn-accent w-100 mb-10 no-print" onclick="generateExpensesReport()">تحديث السجل</button>
+                <div class="table-responsive">
+                    <table class="report-table" id="expenses-table">
+                        <thead>
+                            <tr>
+                                <th>التاريخ</th>
+                                <th>البيان</th>
+                                <th>المبلغ (منصرف)</th>
+                            </tr>
+                        </thead>
+                        <tbody></tbody>
+                        <tfoot>
+                            <tr style="background: rgba(15, 23, 42, 0.9); font-weight: bold;">
+                                <td colspan="2">إجمالي المصروفات للفترة</td>
+                                <td id="tot-exp-amount" class="text-danger">0.00</td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Profit & Loss Tab -->
+            <div class="card tab-content hidden printable-card" id="rep-tab-pl">
+                <h3 class="print-only">تقرير الأرباح والخسائر (P&L) شهرياً</h3>
+                <h3 class="no-print">تقرير الأرباح والخسائر (P&L) شهرياً</h3>
+                
+                <button class="btn btn-accent w-100 mb-10 no-print" onclick="generatePLReport()">تحديث التقرير</button>
+                <div class="table-responsive">
+                    <table class="report-table" id="pl-table">
+                        <thead>
+                            <tr>
+                                <th>الشهر / السنة</th>
+                                <th>إجمالي الإيرادات</th>
+                                <th>إجمالي المشتريات (-)</th>
+                                <th>المصروفات العامة (-)</th>
+                                <th>أجور التشغيل (-)</th>
+                                <th>الربح الأولي</th>
+                                <th>إيرادات غير محصلة (-)</th>
+                                <th>صافي الربح الفعلي</th>
+                            </tr>
+                        </thead>
+                        <tbody></tbody>
+                        <tfoot>
+                            <tr style="background: rgba(15, 23, 42, 0.9); font-weight: bold;">
+                                <td>الإجماليات الكلية</td>
+                                <td id="tot-pl-rev" class="text-accent">0.00</td>
+                                <td id="tot-pl-pur" class="text-danger">0.00</td>
+                                <td id="tot-pl-exp" class="text-danger">0.00</td>
+                                <td id="tot-pl-wages" class="text-danger">0.00</td>
+                                <td id="tot-pl-gross" style="color: #FFD700;">0.00</td>
+                                <td id="tot-pl-uncol" class="text-danger">0.00</td>
+                                <td id="tot-pl-net" class="text-accent">0.00</td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Bottom Navigation Bar -->
+    <nav class="bottom-nav no-print">
+        <div class="nav-item active" onclick="navTo('sec-dashboard', this, 'الرئيسية')">
+            <i class="fas fa-home"></i><span>الرئيسية</span>
+        </div>
+        <div class="nav-item" onclick="navTo('sec-settings', this, 'الإعدادات والتعريفات')">
+            <i class="fas fa-plus-circle"></i><span>التعريفات</span>
+        </div>
+        <div class="nav-item" onclick="navTo('sec-purchase', this, 'شراء')">
+            <i class="fas fa-truck"></i><span>شراء</span>
+        </div>
+        <div class="nav-item" onclick="navTo('sec-manufacturing', this, 'تصنيع')">
+            <i class="fas fa-cogs"></i><span>تصنيع</span>
+        </div>
+        <div class="nav-item" onclick="navTo('sec-sale', this, 'فاتورة بيع')">
+            <i class="fas fa-store"></i><span>بيع</span>
+        </div>
+        <div class="nav-item" onclick="navTo('sec-accounts', this, 'حسابات')">
+            <i class="fas fa-book"></i><span>الحسابات</span>
+        </div>
+        <div class="nav-item" onclick="navTo('sec-inventory', this, 'المخازن')">
+            <i class="fas fa-boxes"></i><span>المخازن</span>
+        </div>
+        <div class="nav-item" onclick="navTo('sec-reports', this, 'التقارير والسجلات')">
+            <i class="fas fa-chart-line"></i><span>التقارير</span>
+        </div>
+    </nav>
+
+    <!-- Backup Modal -->
+    <div id="backup-modal" class="modal hidden no-print">
+        <div class="modal-content card">
+            <h3>النسخ الاحتياطي والإعدادات</h3>
+            <button class="btn btn-accent w-100 mt-10" onclick="navTo('sec-settings', null, 'إعدادات النظام'); document.getElementById('backup-modal').classList.add('hidden')"><i class="fas fa-cog"></i> فتح الإعدادات (تعريفات والربط)</button>
+            <div class="grid-2 mt-10">
+                <button class="btn btn-primary" onclick="exportData()"><i class="fas fa-download"></i> تصدير JSON</button>
+                <label class="btn btn-accent" style="text-align: center; cursor: pointer;">
+                    <i class="fas fa-upload"></i> استيراد
+                    <input type="file" id="import-file" style="display: none" onchange="importData(event)">
+                </label>
+            </div>
+            <button class="btn btn-danger w-100 mt-20" onclick="clearData()">تصفير جميع البيانات نهائياً</button>
+            <button class="btn w-100 mt-10" onclick="document.getElementById('backup-modal').classList.add('hidden')" style="background: transparent; color: var(--text-main);">إغلاق</button>
+        </div>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>
